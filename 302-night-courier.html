@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>302 Night Courier · 宿舍楼夜送</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#070b1a;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#eef2ff}
+  #wrap{position:relative;width:100vw;height:100vh;height:100dvh}
+  canvas{display:block;width:100%;height:100%}
+  .hud{position:absolute;pointer-events:none;z-index:5}
+  #topbar{top:12px;left:12px;right:12px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+  .panel{background:rgba(10,16,38,.78);border:1px solid rgba(140,170,255,.35);border-radius:14px;padding:10px 14px;backdrop-filter:blur(6px);box-shadow:0 8px 28px rgba(0,0,0,.45)}
+  #title{font-size:20px;font-weight:900;letter-spacing:.5px}
+  #title span{color:#ffd166}
+  #subtitle{font-size:12px;color:#aebcf5;margin-top:2px}
+  #stats{display:flex;gap:10px;text-align:center}
+  .stat b{display:block;font-size:22px;line-height:1;color:#fff}
+  .stat small{font-size:11px;color:#aebcf5}
+  #timer.warn b{color:#ff5d73;animation:pulse .6s infinite alternate}
+  @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.12)}}
+  #task{top:92px;left:12px;max-width:min(360px,72vw)}
+  #task h3{font-size:13px;color:#ffd166;letter-spacing:2px;margin-bottom:4px}
+  #taskText{font-size:17px;font-weight:800;line-height:1.35}
+  #taskSub{font-size:12px;color:#b9c6ff;margin-top:4px;line-height:1.5}
+  #carry{color:#7CFFB2;font-weight:700}
+  #toast{top:22%;left:50%;transform:translateX(-50%);font-size:clamp(20px,4vw,34px);font-weight:900;color:#ffd166;text-shadow:0 3px 18px rgba(0,0,0,.8);opacity:0;transition:opacity .25s;white-space:nowrap}
+  #hint{bottom:12px;left:12px;font-size:12px;color:#c4cfff;line-height:1.7}
+  kbd{background:#1d2a55;border:1px solid #42569c;border-bottom-width:3px;border-radius:6px;padding:1px 7px;font-family:inherit;color:#fff}
+  #minimapBox{right:12px;bottom:12px;padding:8px}
+  #minimap{display:block;border-radius:8px}
+  #overlay{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 35%,rgba(38,52,110,.88),rgba(4,7,20,.96));padding:18px}
+  .card{max-width:640px;width:100%;background:rgba(12,19,46,.92);border:1px solid rgba(150,180,255,.4);border-radius:22px;padding:30px 34px;box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center}
+  .card .moon{font-size:46px}
+  .card h1{font-size:clamp(28px,6vw,44px);font-weight:900;margin:6px 0 2px}
+  .card h1 span{color:#ffd166}
+  .card .en{letter-spacing:4px;color:#8fa5f5;font-size:12px;margin-bottom:16px}
+  .card p{color:#c9d4ff;line-height:1.8;font-size:15px;text-align:left}
+  .card ul{text-align:left;color:#c9d4ff;line-height:1.9;font-size:14px;margin:12px 0 4px 20px}
+  .card ul b{color:#ffd166}
+  button{pointer-events:auto;cursor:pointer;border:none;border-radius:14px;padding:14px 42px;font-size:18px;font-weight:900;color:#221a00;background:linear-gradient(180deg,#ffe08a,#ffb703);box-shadow:0 8px 24px rgba(255,183,3,.35);margin-top:20px;font-family:inherit}
+  button:hover{filter:brightness(1.07)} button:active{transform:translateY(2px)}
+  #endStats{display:none;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}
+  #endStats div{background:#141f47;border-radius:12px;padding:12px 6px}
+  #endStats b{display:block;font-size:24px;color:#ffd166}
+  #endStats small{color:#aebcf5;font-size:11px}
+  #touch{position:absolute;inset:auto 0 0 0;z-index:6;display:none;justify-content:space-between;padding:0 18px 86px;pointer-events:none}
+  .pad{display:grid;grid-template-columns:52px 52px 52px;grid-template-rows:52px 52px 52px;gap:4px;pointer-events:auto}
+  .pad button,.actBtn{margin:0;padding:0;width:52px;height:52px;border-radius:50%;background:rgba(29,42,85,.75);color:#fff;font-size:20px;box-shadow:none;border:1px solid rgba(150,180,255,.5)}
+  .actBtn{width:76px;height:76px;font-size:15px;background:rgba(255,183,3,.85);color:#221a00;align-self:end;pointer-events:auto}
+  @media (pointer:coarse){#touch{display:flex}#hint{display:none}#minimapBox{bottom:190px}}
+  @media (max-width:640px){#subtitle{display:none}#title{font-size:16px}.stat b{font-size:17px}#task{top:78px}#taskText{font-size:15px}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <div class="hud" id="topbar">
+    <div class="panel">
+      <div id="title">🌙 302 <span>Night Courier</span></div>
+      <div id="subtitle">宿舍楼开放世界 · 查寝前把东西都送到！</div>
+    </div>
+    <div class="panel" id="stats">
+      <div class="stat" id="timer"><b id="timeLeft">3:00</b><small>查寝倒计时</small></div>
+      <div class="stat"><b id="score">0</b><small>得分</small></div>
+      <div class="stat"><b id="done">0</b><small>已送达</small></div>
+      <div class="stat"><b id="combo">×1</b><small>连单倍率</small></div>
+    </div>
+  </div>
+
+  <div class="hud panel" id="task">
+    <h3>📦 当前订单</h3>
+    <div id="taskText">准备接单…</div>
+    <div id="taskSub"></div>
+  </div>
+
+  <div class="hud" id="toast"></div>
+
+  <div class="hud panel" id="hint">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键 移动 &nbsp; <kbd>Shift</kbd> 冲刺<br>
+    <kbd>E</kbd> 取货 / 敲门送达 &nbsp; <kbd>M</kbd> 小地图开关 &nbsp; <kbd>R</kbd> 重开<br>
+    ⚠️ 躲开巡楼的宿管阿姨，被抓到扣 10 秒！
+  </div>
+
+  <div class="hud panel" id="minimapBox"><canvas id="minimap" width="190" height="140"></canvas></div>
+
+  <div id="touch">
+    <div class="pad">
+      <span></span><button data-k="up">▲</button><span></span>
+      <button data-k="left">◀</button><span></span><button data-k="right">▶</button>
+      <span></span><button data-k="down">▼</button><span></span>
+    </div>
+    <button class="actBtn" id="actBtn">取/送<br>E</button>
+  </div>
+
+  <div id="overlay">
+    <div class="card">
+      <div class="moon">🌙🛵</div>
+      <h1>302 <span>Night Courier</span></h1>
+      <div class="en">DORM OPEN WORLD · NIGHT DELIVERY</div>
+      <p id="introText">夜里 11 点，整栋宿舍楼都在等夜宵。你是 302 的“楼内骑手”——在宿管查寝之前，把外卖和小电器一单一单送到各寝室门口。整栋楼随便跑：食堂窗口、快递驿站、洗衣房、楼梯间、电梯厅……路线你自己规划！</p>
+      <ul>
+        <li><b>移动</b>：WASD / 方向键，Shift 冲刺（耗体力）</li>
+        <li><b>接单流程</b>：跟着金色箭头去取货点按 <b>E</b> 取货，再送到目标寝室门口按 <b>E</b> 敲门</li>
+        <li><b>得分</b>：送得越快分越高，连续送达涨连单倍率；小电器更重、更值钱，但跑得慢</li>
+        <li><b>查寝倒计时</b>：3 分钟，送达一单 +8 秒；被宿管阿姨抓到扣 10 秒并掉倍率</li>
+      </ul>
+      <div id="endStats">
+        <div><b id="endScore">0</b><small>最终得分</small></div>
+        <div><b id="endDone">0</b><small>送达单数</small></div>
+        <div><b id="endBest">0</b><small>最高连单</small></div>
+      </div>
+      <button id="startBtn">▶ 开始夜送</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= 302 Night Courier =================
+   单文件开放世界宿舍楼送货游戏
+   世界坐标: 2400 x 1700, 相机跟随玩家
+===================================================== */
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const mm = document.getElementById('minimap'), mmx = mm.getContext('2d');
+let VW=0, VH=0, DPR=1;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio||1, 2);
+  VW = innerWidth; VH = innerHeight;
+  cv.width = VW*DPR; cv.height = VH*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener('resize', resize); resize();
+
+const WORLD = {w:2400, h:1700};
+const rand = (a,b)=>a+Math.random()*(b-a);
+const irand = (a,b)=>Math.floor(rand(a,b+1));
+const pick = arr=>arr[Math.floor(Math.random()*arr.length)];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+
+/* ---------- 地图: 墙体 / 房间 / 地标 ---------- */
+// 墙体矩形 {x,y,w,h}，玩家与宿管都不能穿
+const walls = [];
+function wall(x,y,w,h){ walls.push({x,y,w,h}); }
+// 外墙
+wall(0,0,WORLD.w,36); wall(0,WORLD.h-36,WORLD.w,36);
+wall(0,0,36,WORLD.h); wall(WORLD.w-36,0,36,WORLD.h);
+
+// 三条横向走廊把楼分成四排房间带，走廊 y: 470-560 / 920-1010 / 1370-1460
+// 房间带之间用带门洞的隔墙连接：竖墙在 x=800 与 x=1600 处留门
+const corridorY = [470, 920, 1370]; // 走廊上沿
+// 房间排: [yTop, yBottom, 房间号前缀]
+const rows = [
+  {y0:36,  y1:470,  floor:4},
+  {y0:560, y1:920,  floor:3},
+  {y0:1010,y1:1370, floor:2},
+  {y0:1460,y1:1664, floor:1},
+];
+// 每排切成房间格子，部分格子是地标功能区，其余是寝室
+const rooms = [];      // 寝室 {id,x,y,w,h,door:{x,y},color,lit}
+const landmarks = [];  // 地标 {id,name,icon,x,y,w,h,door,desc}
+const roomColors = ['#2b3a6e','#33406e','#2e3d63','#3a3568','#2b4668','#40355f'];
+const landmarkDefs = [
+  // row, colIndex(0..5), id, name, icon, desc
+  [0,0,'study','自习室','📚','期末周灯火通明'],
+  [0,5,'gym','健身角','🏋️','哑铃和瑜伽垫'],
+  [1,2,'laundry','洗衣房','🧺','烘干机嗡嗡响'],
+  [1,5,'shower','淋浴间','🚿','热水供应到 23:30'],
+  [2,0,'vending','自动售货机','🥤','冰可乐 3 块 5'],
+  [2,3,'elevator','电梯厅','🛗','电梯停在 3 楼'],
+  [3,1,'canteen','食堂夜宵窗口','🍜','取货点 · 外卖'],
+  [3,4,'parcel','快递驿站','📦','取货点 · 小电器'],
+  [3,5,'guard','宿管值班室','👵','阿姨的大本营'],
+  [0,2,'stairsA','西楼梯间','🪜','抄近道的好地方'],
+  [2,5,'stairsB','东楼梯间','🪜','声控灯一闪一闪'],
+  [1,0,'balcony','晾衣阳台','👕','风里有洗衣粉味'],
+];
+const COLS = 6;
+const colW = (WORLD.w-72)/COLS;
+rows.forEach((row,ri)=>{
+  const h = row.y1-row.y0;
+  for(let c=0;c<COLS;c++){
+    const x = 36 + c*colW, y = row.y0;
+    const def = landmarkDefs.find(d=>d[0]===ri && d[1]===c);
+    // 门开在朝向走廊的一侧：上排房间门在下沿，下排在上沿，中间排靠最近走廊
+    const doorOnBottom = (ri===0 || ri===2);
+    const doorX = x + colW/2;
+    const doorY = doorOnBottom ? row.y1 : row.y0;
+    if(def){
+      landmarks.push({id:def[2],name:def[3],icon:def[4],desc:def[5],
+        x,y,w:colW,h,door:{x:doorX,y:doorY + (doorOnBottom?26:-26)},cx:x+colW/2,cy:y+h/2});
+    }else{
+      const num = row.floor*100 + c + 1 + (ri===1?6:0) + (ri===3?0:0);
+      rooms.push({id:String(num),x,y,w:colW,h,
+        door:{x:doorX,y:doorY + (doorOnBottom?26:-26)},
+        cx:x+colW/2,cy:y+h/2,
+        color:pick(roomColors), lit:Math.random()<0.75,
+        seed:Math.random()*1000});
+    }
+    // 房间左右隔墙（留出整格，门在横墙上）
+    if(c>0) wall(x-6, y, 12, h);
+  }
+  // 房间带与走廊之间的横墙，逐格留门洞(宽 84)
+  const wy = (ri===0||ri===2) ? row.y1 : row.y0-14;
+  for(let c=0;c<COLS;c++){
+    const x = 36 + c*colW, doorX = x + colW/2;
+    wall(x, wy, (doorX-42)-x, 14);
+    wall(doorX+42, wy, (x+colW)-(doorX+42), 14);
+  }
+});
+// 走廊里的柱子/公告栏障碍，增加绕路趣味
+[[600,500],[1200,500],[1800,500],[450,950],[1050,950],[1650,950],[2100,950],[750,1400],[1350,1400],[1950,1400]]
+  .forEach(p=>wall(p[0]-14,p[1]-14,28,28));
+// 中庭绿植区（大厅）
+wall(1030,600,340,26); wall(1030,850,340,26); // 中庭上下花坛，左右可绕
+
+const pickupPoints = {
+  food: landmarks.find(l=>l.id==='canteen'),
+  appliance: landmarks.find(l=>l.id==='parcel'),
+};
+const FOODS = ['麻辣烫','炸鸡汉堡','螺蛳粉','烤冷面','黄焖鸡米饭','奶茶×3','关东煮','炒河粉','小龙虾','水果捞'];
+const APPLIANCES = ['小电煮锅','迷你洗衣机','电热水壶','小风扇','台灯','电吹风','暖手宝','空气炸锅','除湿盒套装','挂烫机'];
+
+/* ---------- 游戏状态 ---------- */
+const G = {
+  running:false, over:false, time:180, score:0, done:0,
+  combo:1, bestCombo:1, showMap:true, shake:0, elapsed:0,
+};
+const player = {x:1200,y:1415,r:17,speed:265,vx:0,vy:0,dir:1,step:0,stamina:100,carry:null,stun:0};
+const guard = {x:2150,y:1560,r:18,speed:148,wp:0,state:'patrol',loseT:0,step:0,dir:-1};
+// 宿管巡逻路线（走廊地标点）
+const patrol = [
+  {x:2150,y:1415},{x:1500,y:1415},{x:800,y:1415},{x:250,y:1415},
+  {x:250,y:965},{x:900,y:965},{x:1600,y:965},{x:2150,y:965},
+  {x:2150,y:515},{x:1400,y:515},{x:700,y:515},{x:250,y:515},
+  {x:250,y:965},{x:1200,y:1415},
+];
+let order = null;         // {kind:'food'|'appliance', item, room, stage:'pickup'|'deliver', t0, base}
+let particles = [], floaters = [];
+const keys = {};
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  keys[k]=true;
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+  if(k==='e') tryInteract();
+  if(k==='m'){ G.showMap=!G.showMap; document.getElementById('minimapBox').style.display=G.showMap?'block':'none'; }
+  if(k==='r' && (G.running||G.over)) startGame();
+  if((k===' '||k==='enter') && !G.running) startGame();
+});
+addEventListener('keyup',e=>{ keys[e.key.toLowerCase()]=false; });
+// 触屏按钮
+document.querySelectorAll('.pad button').forEach(b=>{
+  const k=b.dataset.k;
+  const on=e=>{e.preventDefault();keys[k]=true;}, off=e=>{e.preventDefault();keys[k]=false;};
+  b.addEventListener('touchstart',on,{passive:false}); b.addEventListener('touchend',off);
+  b.addEventListener('mousedown',on); b.addEventListener('mouseup',off); b.addEventListener('mouseleave',off);
+});
+document.getElementById('actBtn').addEventListener('click',tryInteract);
+
+function toast(msg,color){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.style.color=color||'#ffd166'; t.style.opacity=1;
+  clearTimeout(t._h); t._h=setTimeout(()=>t.style.opacity=0,1600);
+}
+function newOrder(){
+  const kind = Math.random()<0.62 ? 'food' : 'appliance';
+  const room = pick(rooms);
+  order = {
+    kind, room, stage:'pickup', t0:G.elapsed,
+    item: kind==='food' ? pick(FOODS) : pick(APPLIANCES),
+    base: kind==='food' ? irand(60,110) : irand(130,200),
+  };
+  updateTaskUI();
+}
+function targetPoint(){
+  if(!order) return null;
+  return order.stage==='pickup' ? pickupPoints[order.kind].door : order.room.door;
+}
+function updateTaskUI(){
+  const tt=document.getElementById('taskText'), ts=document.getElementById('taskSub');
+  if(!order){ tt.textContent='暂无订单'; ts.textContent=''; return; }
+  const icon = order.kind==='food' ? '🍜' : '🔌';
+  if(order.stage==='pickup'){
+    const p=pickupPoints[order.kind];
+    tt.innerHTML = `${icon} 去【${p.name}】取：${order.item}`;
+    ts.innerHTML = `送往 <b>${order.room.id} 寝室</b> · 基础分 ${order.base}` +
+      (order.kind==='appliance' ? ' · <span id="carry">小电器有点沉，移动变慢</span>' : '');
+  }else{
+    tt.innerHTML = `${icon} 送到【${order.room.id} 寝室】门口：${order.item}`;
+    ts.innerHTML = `<span id="carry">手里拿着：${order.item}</span> · 到门口按 E 敲门 · 基础分 ${order.base}`;
+  }
+}
+function tryInteract(){
+  if(!G.running || !order || player.stun>0) return;
+  const tp = targetPoint();
+  if(dist(player,tp) > 62){
+    // 提示最近可交互点
+    toast(order.stage==='pickup' ? '还没到取货点，跟着箭头走！' : '还没到寝室门口！','#ffb3c1');
+    return;
+  }
+  if(order.stage==='pickup'){
+    order.stage='deliver'; order.t0=G.elapsed;
+    burst(tp.x,tp.y,'#ffd166',14);
+    toast(`✅ 取到「${order.item}」，送去 ${order.room.id}！`,'#7CFFB2');
+    updateTaskUI();
+  }else{
+    const dt = G.elapsed - order.t0;
+    const speedBonus = Math.max(0, Math.round(120 - dt*2.2));
+    const gain = Math.round((order.base + speedBonus) * G.combo);
+    G.score += gain; G.done++;
+    G.time = Math.min(240, G.time + 8);
+    floaters.push({x:tp.x,y:tp.y-30,text:`+${gain}`,color:'#ffd166',t:0});
+    burst(tp.x,tp.y,'#7CFFB2',22);
+    toast(`🎉 ${order.room.id} 送达！+${gain} 分 · 查寝延后 8 秒`,'#7CFFB2');
+    G.combo = Math.min(5, G.combo + 0.5);
+    G.bestCombo = Math.max(G.bestCombo, G.combo);
+    player.carry = null;
+    newOrder();
+  }
+  refreshHUD();
+}
+function burst(x,y,color,n){
+  for(let i=0;i<n;i++){
+    const a=rand(0,Math.PI*2), s=rand(40,190);
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,t:0,life:rand(.4,.9),color,r:rand(2,4.5)});
+  }
+}
+function refreshHUD(){
+  const t=Math.max(0,Math.ceil(G.time));
+  document.getElementById('timeLeft').textContent = Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+  document.getElementById('timer').className = 'stat' + (G.time<=30?' warn':'');
+  document.getElementById('score').textContent = G.score;
+  document.getElementById('done').textContent = G.done;
+  document.getElementById('combo').textContent = '×'+(Math.round(G.combo*10)/10);
+}
+
+/* ---------- 碰撞 ---------- */
+function collide(e){
+  e.x = clamp(e.x, 36+e.r, WORLD.w-36-e.r);
+  e.y = clamp(e.y, 36+e.r, WORLD.h-36-e.r);
+  for(const w of walls){
+    const nx=clamp(e.x,w.x,w.x+w.w), ny=clamp(e.y,w.y,w.y+w.h);
+    const dx=e.x-nx, dy=e.y-ny, d2=dx*dx+dy*dy;
+    if(d2 < e.r*e.r){
+      if(d2===0){ e.y = w.y - e.r; continue; }
+      const d=Math.sqrt(d2);
+      e.x = nx + dx/d*e.r; e.y = ny + dy/d*e.r;
+    }
+  }
+}
+function lineBlocked(x1,y1,x2,y2){
+  const steps=Math.ceil(Math.hypot(x2-x1,y2-y1)/26);
+  for(let i=1;i<steps;i++){
+    const x=x1+(x2-x1)*i/steps, y=y1+(y2-y1)*i/steps;
+    for(const w of walls) if(x>w.x&&x<w.x+w.w&&y>w.y&&y<w.y+w.h) return true;
+  }
+  return false;
+}
+
+/* ---------- 更新 ---------- */
+function update(dt){
+  G.elapsed += dt;
+  G.time -= dt;
+  if(G.time<=0){ G.time=0; gameOver(); return; }
+  if(player.stun>0) player.stun-=dt;
+
+  // 玩家移动
+  let mx=0,my=0;
+  if(keys['a']||keys['arrowleft']||keys['left']) mx-=1;
+  if(keys['d']||keys['arrowright']||keys['right']) mx+=1;
+  if(keys['w']||keys['arrowup']||keys['up']) my-=1;
+  if(keys['s']||keys['arrowdown']||keys['down']) my+=1;
+  const moving = (mx||my) && player.stun<=0;
+  const wantSprint = (keys['shift']) && moving && player.stamina>1;
+  if(wantSprint) player.stamina=Math.max(0,player.stamina-34*dt);
+  else player.stamina=Math.min(100,player.stamina+20*dt);
+  let sp = player.speed * (wantSprint?1.55:1);
+  if(order && order.stage==='deliver' && order.kind==='appliance') sp*=0.78;
+  if(moving){
+    const len=Math.hypot(mx,my);
+    player.x += mx/len*sp*dt; player.y += my/len*sp*dt;
+    if(mx) player.dir = mx>0?1:-1;
+    player.step += dt*(wantSprint?13:9);
+    collide(player);
+  }
+
+  // 宿管 AI：巡逻 / 发现玩家追赶 / 抓到扣时
+  const dP = dist(guard,player);
+  const sees = dP<300 && !lineBlocked(guard.x,guard.y,player.x,player.y);
+  if(sees){ guard.state='chase'; guard.loseT=0; }
+  else if(guard.state==='chase'){
+    guard.loseT+=dt;
+    if(guard.loseT>2.2) guard.state='patrol';
+  }
+  let gx,gy,gsp;
+  if(guard.state==='chase'){ gx=player.x; gy=player.y; gsp=guard.speed*1.42; }
+  else{
+    const wp=patrol[guard.wp];
+    gx=wp.x; gy=wp.y; gsp=guard.speed;
+    if(Math.hypot(gx-guard.x,gy-guard.y)<26) guard.wp=(guard.wp+1)%patrol.length;
+  }
+  const gd=Math.hypot(gx-guard.x,gy-guard.y)||1;
+  guard.x += (gx-guard.x)/gd*gsp*dt;
+  guard.y += (gy-guard.y)/gd*gsp*dt;
+  if(Math.abs(gx-guard.x)>4) guard.dir = gx>guard.x?1:-1;
+  guard.step += dt*8;
+  collide(guard);
+
+  if(dP < guard.r+player.r+4 && player.stun<=0){
+    G.time = Math.max(0, G.time-10);
+    G.combo = 1; player.stun = 1.1; G.shake = 10;
+    burst(player.x,player.y,'#ff5d73',20);
+    toast('👵 被宿管阿姨抓到了！扣 10 秒，连单清零！','#ff5d73');
+    // 阿姨回值班室方向，给玩家喘息
+    guard.x=2150; guard.y=1415; guard.state='patrol'; guard.wp=0;
+    refreshHUD();
+  }
+
+  particles = particles.filter(p=>{ p.t+=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=.92; p.vy*=.92; return p.t<p.life; });
+  floaters  = floaters.filter(f=>{ f.t+=dt; f.y-=42*dt; return f.t<1.4; });
+  if(G.shake>0) G.shake=Math.max(0,G.shake-40*dt);
+  refreshHUD();
+}
+
+/* ---------- 绘制 ---------- */
+function rr(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect(x,y,w,h,r); }
+function draw(){
+  const camX = clamp(player.x-VW/2, 0, Math.max(0,WORLD.w-VW));
+  const camY = clamp(player.y-VH/2, 0, Math.max(0,WORLD.h-VH));
+  const shX = G.shake?rand(-G.shake,G.shake):0, shY = G.shake?rand(-G.shake,G.shake):0;
+  ctx.fillStyle='#0a1026'; ctx.fillRect(0,0,VW,VH);
+  ctx.save(); ctx.translate(-camX+shX,-camY+shY);
+
+  // 地板：走廊
+  ctx.fillStyle='#1a2450'; ctx.fillRect(36,36,WORLD.w-72,WORLD.h-72);
+  corridorY.forEach(y=>{
+    ctx.fillStyle='#243066'; ctx.fillRect(36,y,WORLD.w-72,90);
+    ctx.strokeStyle='rgba(255,209,102,.28)'; ctx.lineWidth=3; ctx.setLineDash([26,20]);
+    ctx.beginPath(); ctx.moveTo(60,y+45); ctx.lineTo(WORLD.w-60,y+45); ctx.stroke(); ctx.setLineDash([]);
+  });
+  // 中庭
+  ctx.fillStyle='#173d33'; rr(1030,600,340,276,18); ctx.fill();
+  ctx.font='44px serif'; ctx.textAlign='center';
+  ctx.fillText('🌳',1120,720); ctx.fillText('🌲',1280,780); ctx.fillText('⛲',1200,745);
+  ctx.fillStyle='#9fe8c8'; ctx.font='bold 17px sans-serif'; ctx.fillText('中庭花园',1200,640);
+
+  // 寝室
+  for(const r of rooms){
+    const isTarget = order && order.stage==='deliver' && order.room===r;
+    ctx.fillStyle = isTarget ? '#5a4a17' : r.color;
+    ctx.fillRect(r.x+4,r.y+4,r.w-8,r.h-8);
+    // 窗户灯光
+    ctx.fillStyle = r.lit ? 'rgba(255,214,120,.9)' : 'rgba(90,110,180,.5)';
+    const wy = r.y<470|| (r.y>=1010&&r.y<1370) ? r.y+22 : r.y+r.h-52;
+    for(let i=0;i<3;i++) ctx.fillRect(r.x+34+i*(r.w-90)/2, wy, 44, 30);
+    // 床/桌小家具（伪随机但稳定）
+    ctx.fillStyle='rgba(255,255,255,.13)';
+    const s=r.seed;
+    ctx.fillRect(r.x+24+(s%40), r.cy-40, 92, 46);
+    ctx.fillRect(r.x+r.w-130-(s%30), r.cy+6, 84, 40);
+    ctx.fillStyle = isTarget ? '#ffd166' : '#dbe4ff';
+    ctx.font='900 30px sans-serif'; ctx.textAlign='center';
+    ctx.fillText(r.id, r.cx, r.cy+2);
+    ctx.font='13px sans-serif'; ctx.fillStyle='rgba(200,212,255,.75)';
+    ctx.fillText('寝室', r.cx, r.cy+24);
+    // 门
+    ctx.fillStyle = isTarget ? '#ffd166' : '#8a6b42';
+    ctx.fillRect(r.door.x-26, (r.door.y>r.cy? r.y+r.h-16 : r.y+2), 52, 14);
+    if(isTarget) drawBeacon(r.door.x,r.door.y,'#ffd166');
+  }
+  // 地标
+  for(const l of landmarks){
+    const isPickup = order && order.stage==='pickup' && pickupPoints[order.kind]===l;
+    ctx.fillStyle = isPickup ? '#5a4a17' : '#27335f';
+    ctx.fillRect(l.x+4,l.y+4,l.w-8,l.h-8);
+    ctx.strokeStyle = isPickup ? '#ffd166' : 'rgba(140,170,255,.35)';
+    ctx.lineWidth = isPickup?4:2; ctx.strokeRect(l.x+6,l.y+6,l.w-12,l.h-12);
+    ctx.font='52px serif'; ctx.textAlign='center';
+    ctx.fillText(l.icon, l.cx, l.cy-6);
+    ctx.fillStyle = isPickup ? '#ffd166' : '#eef2ff';
+    ctx.font='900 21px sans-serif'; ctx.fillText(l.name, l.cx, l.cy+30);
+    ctx.font='13px sans-serif'; ctx.fillStyle='rgba(200,212,255,.8)';
+    ctx.fillText(l.desc, l.cx, l.cy+52);
+    ctx.fillStyle = isPickup ? '#ffd166' : '#8a6b42';
+    ctx.fillRect(l.door.x-26, (l.door.y>l.cy? l.y+l.h-16 : l.y+2), 52, 14);
+    if(isPickup) drawBeacon(l.door.x,l.door.y,'#7CFFB2');
+  }
+  // 墙体
+  ctx.fillStyle='#0d1533';
+  for(const w of walls) ctx.fillRect(w.x,w.y,w.w,w.h);
+  ctx.strokeStyle='rgba(150,180,255,.25)'; ctx.lineWidth=1;
+  for(const w of walls) if(w.w<40&&w.h<40){ ctx.fillStyle='#3d4f8f'; ctx.beginPath(); ctx.arc(w.x+14,w.y+14,13,0,7); ctx.fill(); ctx.fillStyle='#0d1533'; }
+
+  // 路线虚线（玩家 -> 目标）
+  const tp = targetPoint();
+  if(G.running && tp){
+    ctx.strokeStyle='rgba(255,209,102,.55)'; ctx.lineWidth=4; ctx.setLineDash([4,16]); ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(player.x,player.y); ctx.lineTo(tp.x,tp.y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  drawGuard();
+  drawPlayer();
+
+  for(const p of particles){
+    ctx.globalAlpha = 1-p.t/p.life; ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  ctx.font='900 26px sans-serif'; ctx.textAlign='center';
+  for(const f of floaters){
+    ctx.globalAlpha=1-f.t/1.4; ctx.fillStyle=f.color;
+    ctx.fillText(f.text,f.x,f.y);
+  }
+  ctx.globalAlpha=1;
+  ctx.restore();
+
+  // 屏幕边缘目标箭头
+  if(G.running && tp){
+    const sx=tp.x-camX, sy=tp.y-camY;
+    if(sx<40||sx>VW-40||sy<40||sy>VH-40){
+      const cx=VW/2, cy=VH/2, a=Math.atan2(sy-cy,sx-cx);
+      const ex=clamp(sx,54,VW-54), ey=clamp(sy,120,VH-70);
+      ctx.save(); ctx.translate(ex,ey); ctx.rotate(a);
+      ctx.fillStyle='#ffd166';
+      ctx.beginPath(); ctx.moveTo(22,0); ctx.lineTo(-12,-13); ctx.lineTo(-6,0); ctx.lineTo(-12,13); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle='#ffd166'; ctx.font='bold 13px sans-serif'; ctx.textAlign='center';
+      ctx.fillText(Math.round(dist(player,tp)/10)+'m', ex, ey+34);
+    }
+  }
+  // 体力条
+  if(G.running){
+    const bw=180,bx=VW/2-bw/2,by=VH-26;
+    ctx.fillStyle='rgba(10,16,38,.7)'; rr(bx-4,by-16,bw+8,26,9); ctx.fill();
+    ctx.fillStyle='#2a3a75'; rr(bx,by-8,bw,9,5); ctx.fill();
+    ctx.fillStyle=player.stamina>25?'#7CFFB2':'#ff5d73';
+    rr(bx,by-8,bw*player.stamina/100,9,5); ctx.fill();
+    ctx.fillStyle='#c4cfff'; ctx.font='11px sans-serif'; ctx.textAlign='center';
+    ctx.fillText('体力 (Shift 冲刺)',VW/2,by-19+9);
+  }
+  drawMinimap();
+}
+function drawBeacon(x,y,color){
+  const t=performance.now()/1000, r=30+Math.sin(t*5)*7;
+  ctx.strokeStyle=color; ctx.lineWidth=4; ctx.globalAlpha=.9;
+  ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.stroke();
+  ctx.globalAlpha=.35; ctx.fillStyle=color;
+  ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill();
+  ctx.globalAlpha=1;
+  ctx.font='30px serif'; ctx.textAlign='center';
+  ctx.fillText('⬇️', x, y-44-Math.abs(Math.sin(t*4))*10);
+}
+function drawPlayer(){
+  const p=player, bob=Math.sin(p.step)*3;
+  ctx.fillStyle='rgba(0,0,0,.4)';
+  ctx.beginPath(); ctx.ellipse(p.x,p.y+18,17,7,0,0,7); ctx.fill();
+  if(p.stun>0 && Math.floor(performance.now()/120)%2===0) ctx.globalAlpha=.45;
+  // 身体（外卖骑手黄衣）
+  ctx.fillStyle='#ffb703'; rr(p.x-14,p.y-8+bob*.4,28,28,10); ctx.fill();
+  ctx.fillStyle='#fb8500'; rr(p.x-14,p.y+8+bob*.4,28,12,6); ctx.fill();
+  // 头 + 头盔
+  ctx.fillStyle='#ffd9b3'; ctx.beginPath(); ctx.arc(p.x,p.y-18+bob*.4,12,0,7); ctx.fill();
+  ctx.fillStyle='#ffd60a'; ctx.beginPath(); ctx.arc(p.x,p.y-21+bob*.4,13,Math.PI,0); ctx.fill();
+  ctx.fillRect(p.x-13,p.y-22+bob*.4,26,4);
+  // 眼睛
+  ctx.fillStyle='#222';
+  ctx.beginPath(); ctx.arc(p.x+p.dir*4-4,p.y-16+bob*.4,1.8,0,7); ctx.arc(p.x+p.dir*4+4,p.y-16+bob*.4,1.8,0,7); ctx.fill();
+  // 背包 / 手里货物
+  if(order && order.stage==='deliver'){
+    ctx.font='24px serif'; ctx.textAlign='center';
+    ctx.fillText(order.kind==='food'?'🍱':'🔌', p.x+p.dir*20, p.y+6+bob*.4);
+  }else{
+    ctx.fillStyle='#06d6a0'; rr(p.x-p.dir*22-9,p.y-10+bob*.4,18,22,5); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font='bold 10px sans-serif'; ctx.textAlign='center';
+    ctx.fillText('302',p.x-p.dir*22,p.y+4+bob*.4);
+  }
+  ctx.globalAlpha=1;
+  ctx.fillStyle='#fff'; ctx.font='bold 12px sans-serif'; ctx.textAlign='center';
+  ctx.fillText('你 · 302骑手',p.x,p.y-40);
+}
+function drawGuard(){
+  const g=guard, bob=Math.sin(g.step)*2.5;
+  // 视野圈
+  ctx.fillStyle = g.state==='chase' ? 'rgba(255,93,115,.13)' : 'rgba(255,209,102,.07)';
+  ctx.beginPath(); ctx.arc(g.x,g.y,300,0,7); ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.4)';
+  ctx.beginPath(); ctx.ellipse(g.x,g.y+19,17,7,0,0,7); ctx.fill();
+  ctx.fillStyle='#7b2d8b'; rr(g.x-14,g.y-8+bob*.4,28,30,10); ctx.fill();
+  ctx.fillStyle='#ffd9b3'; ctx.beginPath(); ctx.arc(g.x,g.y-18+bob*.4,12,0,7); ctx.fill();
+  ctx.fillStyle='#555'; ctx.beginPath(); ctx.arc(g.x,g.y-24+bob*.4,9,Math.PI,0); ctx.fill(); // 发髻
+  ctx.beginPath(); ctx.arc(g.x,g.y-30+bob*.4,6,0,7); ctx.fill();
+  ctx.fillStyle='#222';
+  ctx.beginPath(); ctx.arc(g.x+g.dir*4-4,g.y-16+bob*.4,1.8,0,7); ctx.arc(g.x+g.dir*4+4,g.y-16+bob*.4,1.8,0,7); ctx.fill();
+  ctx.font='22px serif'; ctx.textAlign='center';
+  ctx.fillText('🔦', g.x+g.dir*20, g.y+8+bob*.4);
+  ctx.fillStyle= g.state==='chase' ? '#ff5d73' : '#e6ccff';
+  ctx.font='bold 12px sans-serif';
+  ctx.fillText(g.state==='chase'?'👵 站住！查寝了！':'宿管阿姨', g.x, g.y-42);
+}
+function drawMinimap(){
+  if(!G.showMap) return;
+  const W=190,H=140,sx=W/WORLD.w,sy=H/WORLD.h;
+  mmx.fillStyle='#101a40'; mmx.fillRect(0,0,W,H);
+  mmx.fillStyle='#243066';
+  corridorY.forEach(y=>mmx.fillRect(0,y*sy,W,90*sy));
+  mmx.fillStyle='#33406e';
+  rooms.forEach(r=>mmx.fillRect(r.x*sx,r.y*sy,r.w*sx,r.h*sy));
+  mmx.fillStyle='#4a5da8';
+  landmarks.forEach(l=>mmx.fillRect(l.x*sx,l.y*sy,l.w*sx,l.h*sy));
+  const tp=targetPoint();
+  if(tp && G.running){
+    mmx.fillStyle='#ffd166';
+    mmx.beginPath(); mmx.arc(tp.x*sx,tp.y*sy,5+Math.sin(performance.now()/180)*1.6,0,7); mmx.fill();
+  }
+  mmx.fillStyle='#ff5d73'; mmx.beginPath(); mmx.arc(guard.x*sx,guard.y*sy,4,0,7); mmx.fill();
+  mmx.fillStyle='#fff'; mmx.strokeStyle='#ffb703'; mmx.lineWidth=2;
+  mmx.beginPath(); mmx.arc(player.x*sx,player.y*sy,4.5,0,7); mmx.fill(); mmx.stroke();
+  mmx.fillStyle='#aebcf5'; mmx.font='10px sans-serif'; mmx.textAlign='left';
+  mmx.fillText('宿舍楼地图 · ●你 ●宿管 ●目标',4,12);
+}
+
+/* ---------- 流程 ---------- */
+function startGame(){
+  G.running=true; G.over=false; G.time=180; G.score=0; G.done=0;
+  G.combo=1; G.bestCombo=1; G.elapsed=0; G.shake=0;
+  player.x=1200; player.y=1415; player.stamina=100; player.stun=0;
+  guard.x=2150; guard.y=1415; guard.wp=0; guard.state='patrol';
+  particles=[]; floaters=[];
+  document.getElementById('overlay').style.display='none';
+  newOrder(); refreshHUD();
+  toast('🛵 开工！查寝倒计时 3:00','#ffd166');
+}
+function gameOver(){
+  G.running=false; G.over=true;
+  const rank = G.done>=10?'🏆 楼内配送之神':G.done>=7?'🥇 金牌夜送骑手':G.done>=4?'🥈 靠谱的 302 骑手':G.done>=1?'🥉 新手骑手':'😴 查寝时你还在走廊里…';
+  document.getElementById('introText').innerHTML =
+    `🔔 <b>查寝时间到！</b>宿管阿姨挨个敲门点名。这一晚你一共送达 <b>${G.done}</b> 单，称号：<b>${rank}</b>。再来一晚，冲更高的连单倍率吧！`;
+  document.getElementById('endStats').style.display='grid';
+  document.getElementById('endScore').textContent=G.score;
+  document.getElementById('endDone').textContent=G.done;
+  document.getElementById('endBest').textContent='×'+(Math.round(G.bestCombo*10)/10);
+  document.getElementById('startBtn').textContent='↻ 再来一晚';
+  document.getElementById('overlay').style.display='flex';
+  refreshHUD();
+}
+document.getElementById('startBtn').addEventListener('click',startGame);
+
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  if(G.running) update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+refreshHUD(); updateTaskUI();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
